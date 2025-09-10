@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Recycling Dashboard — Plastic → Steel</title>
+  <meta name="description" content="Dashboard to track plastic recycling into steel appliances — save the earth, reduce pollution." />
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg:#0f172a; /* slate-900 */
+      --card:#0b1220;
+      --muted:#94a3b8;
+      --accent:#06b6d4; /* cyan-500 */
+      --glass: rgba(255,255,255,0.03);
+      --success:#10b981;
+      --danger:#ef4444;
+      --radius:14px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:linear-gradient(180deg,#071022 0%, #081327 60%);
+      color:#e6eef8;
+      padding:28px;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .container{max-width:1200px;margin:0 auto}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:20px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .brand .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#7c3aed);display:grid;place-items:center;font-weight:700}
+    .brand h1{margin:0;font-size:18px}
+    .brand p{margin:0;color:var(--muted);font-size:12px}
+
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+    .card{background:var(--card);padding:16px;border-radius:var(--radius);box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+
+    /* Stats */
+    .stat{grid-column:span 3}
+    .stat .label{color:var(--muted);font-size:12px}
+    .stat .value{font-size:24px;font-weight:700;margin-top:6px}
+    .stat small{display:block;color:var(--muted);margin-top:8px;font-size:12px}
+
+    /* Big chart */
+    .chart-area{grid-column:span 8}
+    .side-panel{grid-column:span 4}
+
+    canvas{width:100% !important;height:320px !important}
+
+    /* Controls & form */
+    form{display:flex;flex-direction:column;gap:8px}
+    label{font-size:12px;color:var(--muted)}
+    input,select{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .row{display:flex;gap:8px}
+    .row .col{flex:1}
+    button{background:linear-gradient(90deg,var(--accent),#7c3aed);padding:10px;border-radius:10px;border:0;color:#041022;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+    /* Table */
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    thead th{font-size:12px;text-align:left;color:var(--muted);padding:8px}
+    tbody td{padding:8px;border-top:1px solid rgba(255,255,255,0.03);font-size:13px}
+
+    footer{color:var(--muted);font-size:13px;margin-top:18px;text-align:center}
+
+    /* Responsiveness */
+    @media (max-width:900px){
+      .chart-area,.side-panel{grid-column:span 12}
+      .stat{grid-column:span 6}
+      canvas{height:260px !important}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">♻️</div>
+        <div>
+          <h1>Plastic → Steel Recycling Dashboard</h1>
+          <p>Turning non-disposable plastic pollution into durable steel appliances — save the Earth.</p>
+        </div>
+      </div>
+      <div>
+        <small style="color:var(--muted)">Status</small>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <div style="padding:8px 12px;background:var(--glass);border-radius:999px">Active</div>
+          <button class="ghost" id="resetBtn">Reset Data</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- Stats -->
+      <div class="card stat">
+        <div class="label">Total Plastic Collected (kg)</div>
+        <div class="value" id="totalKg">0</div>
+        <small>Includes all processed batches</small>
+      </div>
+
+      <div class="card stat">
+        <div class="label">Estimated CO₂ Saved (kg)</div>
+        <div class="value" id="co2Saved">0</div>
+        <small>Based on conversion to steel & avoided production</small>
+      </div>
+
+      <div class="card stat">
+        <div class="label">Items Produced</div>
+        <div class="value" id="itemsMade">0</div>
+        <small>Steel appliances made from recycled plastic</small>
+      </div>
+
+      <div class="card stat">
+        <div class="label">Recycling Events</div>
+        <div class="value" id="eventsCount">0</div>
+        <small>Number of recorded recycling batches</small>
+      </div>
+
+      <!-- Main chart -->
+      <section class="card chart-area">
+        <h3 style="margin:0 0 12px 0">Monthly Conversion Overview</h3>
+        <canvas id="lineChart"></canvas>
+      </section>
+
+      <!-- Side: controls + log -->
+      <aside class="card side-panel">
+        <h3 style="margin:0 0 12px 0">Add Recycling Batch</h3>
+        <form id="batchForm">
+          <label for="date">Date</label>
+          <input type="date" id="date" required />
+
+          <div class="row">
+            <div class="col">
+              <label for="kg">Plastic Collected (kg)</label>
+              <input type="number" id="kg" min="0" step="0.1" placeholder="e.g. 25.5" required />
+            </div>
+            <div class="col">
+              <label for="product">Product Type</label>
+              <select id="product">
+                <option value="Steel Panel">Steel Panel</option>
+                <option value="Utensil">Kitchen Utensil</option>
+                <option value="Frame">Frame / Structure</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="notes">Notes (optional)</label>
+          <input type="text" id="notes" placeholder="source, location or batch id" />
+
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button type="submit">Add Batch</button>
+            <button type="button" class="ghost" id="exportCsv">Export CSV</button>
+          </div>
+
+        </form>
+
+        <h3 style="margin:16px 0 8px 0">Recent Batches</h3>
+        <div style="max-height:220px;overflow:auto">
+          <table aria-label="Recent batches">
+            <thead>
+              <tr><th>Date</th><th>kg</th><th>Product</th><th>Notes</th></tr>
+            </thead>
+            <tbody id="batchesTbody">
+              <!-- populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+      </aside>
+
+      <!-- Lower wide card: breakdown -->
+      <section class="card" style="grid-column:span 12;margin-top:12px">
+        <h3 style="margin:0 0 12px 0">Conversion Breakdown</h3>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <div style="flex:1;min-width:220px">
+            <div style="color:var(--muted);font-size:13px">Conversion Rate</div>
+            <div style="font-weight:700;font-size:20px;margin-top:6px">1 kg plastic → 0.45 kg steel (example)</div>
+            <small style="color:var(--muted);display:block;margin-top:6px">You can adjust conversion assumptions in the script.</small>
+          </div>
+
+          <div style="flex:1;min-width:250px">
+            <div style="color:var(--muted);font-size:13px">Environmental Impact Estimate</div>
+            <div style="font-weight:700;font-size:20px;margin-top:6px" id="impactEstimate">—</div>
+            <small style="color:var(--muted);display:block;margin-top:6px">Rough estimates; for outreach use only.</small>
+          </div>
+
+          <div style="min-width:200px;display:flex;align-items:center">
+            <button id="donation" style="width:100%">Share / Campaign Link</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer>
+      Built with ♻️ — turn plastic pollution into long-lasting steel. Data stored locally in your browser.
+    </footer>
+  </div>
+
+  <script>
+    /*
+      Simple dashboard logic
+      - stores batches in localStorage
+      - calculates totals and CO2 estimates
+      - renders a monthly chart using Chart.js
+      - allows CSV export and reset
+    */
+
+    // -- Configuration / assumptions --
+    const CONFIG = {
+      conversionKgPlasticToSteel: 0.45, // example: 1 kg plastic yields 0.45 kg of usable steel-equivalent
+      co2SavedPerKgPlastic: 2.5, // kg CO2 avoided per kg plastic (very rough, for demo only)
+      itemWeightAvgKg: 1.2, // average steel item weight to estimate items produced
+      storageKey: 'recycle_dashboard_batches_v1'
+    }
+
+    // -- Utilities --
+    function loadBatches(){
+      try{
+        const raw = localStorage.getItem(CONFIG.storageKey)
+        return raw ? JSON.parse(raw) : []
+      }catch(e){return []}
+    }
+    function saveBatches(arr){
+      localStorage.setItem(CONFIG.storageKey, JSON.stringify(arr))
+    }
+
+    function addBatch(batch){
+      const arr = loadBatches()
+      arr.push(batch)
+      saveBatches(arr)
+      renderAll()
+    }
+
+    function resetData(){
+      if(!confirm('Reset all stored recycling data? This cannot be undone.')) return;
+      localStorage.removeItem(CONFIG.storageKey)
+      renderAll()
+    }
+
+    function exportCSV(){
+      const rows = loadBatches()
+      if(!rows.length){alert('No data to export');return}
+      const header = ['date','kg_plastic','product','notes']
+      const csv = [header.join(',')].concat(rows.map(r=>[r.date,r.kg,r.product, '"'+(r.notes||'')+'"'].join(','))).join('\n')
+      const blob = new Blob([csv],{type:'text/csv'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'recycling_batches.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    }
+
+    // -- Rendering & calculations --
+    function calculateTotals(batches){
+      const totalKg = batches.reduce((s,b)=>s + Number(b.kg||0),0)
+      const co2 = totalKg * CONFIG.co2SavedPerKgPlastic
+      const items = Math.floor((totalKg * CONFIG.conversionKgPlasticToSteel) / CONFIG.itemWeightAvgKg)
+      return {totalKg: round(totalKg,2), co2: round(co2,2), items}
+    }
+
+    function round(v,d=2){
+      const m = Math.pow(10,d); return Math.round(v*m)/m
+    }
+
+    // chart helpers
+    let lineChart = null
+    function renderChart(batches){
+      const months = {}
+      // group by yyyy-mm
+      batches.forEach(b=>{
+        const key = b.date.slice(0,7)
+        months[key] = (months[key]||0) + Number(b.kg||0)
+      })
+      // take last 12 months
+      const labels = []
+      const data = []
+      const now = new Date()
+      for(let i=11;i>=0;i--){
+        const d = new Date(now.getFullYear(), now.getMonth()-i, 1)
+        const key = d.toISOString().slice(0,7)
+        const lab = d.toLocaleString(undefined,{month:'short',year:'2-digit'})
+        labels.push(lab)
+        data.push(round(months[key]||0,2))
+      }
+
+      const ctx = document.getElementById('lineChart').getContext('2d')
+      if(lineChart) lineChart.destroy()
+      lineChart = new Chart(ctx,{
+        type:'line',
+        data:{labels, datasets:[{label:'kg plastic collected',data,fill:true,tension:0.3,backgroundColor:'rgba(6,182,212,0.12)',borderColor:'#06b6d4',pointRadius:3}]},
+        options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}
+      })
+    }
+
+    function renderTable(batches){
+      const tbody = document.getElementById('batchesTbody')
+      tbody.innerHTML = ''
+      const sorted = batches.slice().sort((a,b)=> new Date(b.date) - new Date(a.date))
+      sorted.slice(0,60).forEach(b=>{
+        const tr = document.createElement('tr')
+        tr.innerHTML = `<td>${escapeHtml(b.date)}</td><td>${escapeHtml(b.kg)}</td><td>${escapeHtml(b.product)}</td><td>${escapeHtml(b.notes||'')}</td>`
+        tbody.appendChild(tr)
+      })
+    }
+
+    function escapeHtml(s){
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    }
+
+    function renderAll(){
+      const batches = loadBatches()
+      const totals = calculateTotals(batches)
+      document.getElementById('totalKg').textContent = totals.totalKg
+      document.getElementById('co2Saved').textContent = totals.co2
+      document.getElementById('itemsMade').textContent = totals.items
+      document.getElementById('eventsCount').textContent = batches.length
+
+      const est = `${round(totals.totalKg * 0.001,3)} tonnes diverted from landfill (approx)`
+      document.getElementById('impactEstimate').textContent = est
+
+      renderTable(batches)
+      renderChart(batches)
+    }
+
+    // -- Form handling --
+    document.getElementById('batchForm').addEventListener('submit', e=>{
+      e.preventDefault()
+      const date = document.getElementById('date').value || new Date().toISOString().slice(0,10)
+      const kg = Number(document.getElementById('kg').value) || 0
+      const product = document.getElementById('product').value
+      const notes = document.getElementById('notes').value
+      if(kg <= 0){alert('Please enter a positive kg value');return}
+      addBatch({date,kg,product,notes})
+      // reset form fields
+      document.getElementById('kg').value = ''
+      document.getElementById('notes').value = ''
+    })
+
+    document.getElementById('exportCsv').addEventListener('click', exportCSV)
+    document.getElementById('resetBtn').addEventListener('click', resetData)
+    document.getElementById('donation').addEventListener('click', ()=>{
+      const url = 'https://example.org/your-campaign' // replace with real campaign link
+      window.open(url, '_blank')
+    })
+
+    // initialize defaults
+    (function init(){
+      // add a helpful default batch if empty to demonstrate
+      const existing = loadBatches()
+      if(!existing.length){
+        const today = new Date().toISOString().slice(0,10)
+        saveBatches([{date:today,kg:12.5,product:'Steel Panel',notes:'Demo batch — initial import'}])
+      }
+      renderAll()
+    })()
+
+  </script>
+
+</body>
+</html>
